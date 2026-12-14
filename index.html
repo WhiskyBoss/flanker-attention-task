@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flanker 注意力任務 Flanker Attention Task</title>
+<style>
+:root{--bg:#0e1512;--panel:#16211b;--panel2:#1d2c23;--ink:#ecf5ee;--mut:#9db8a6;--acc:#7ee2a8;--acc2:#ffd166;--line:#2c4436;--bad:#f87171}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:radial-gradient(900px 500px at 15% -10%,#1f3d2c,transparent),var(--bg);color:var(--ink)}
+.wrap{max-width:1060px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:clamp(26px,5vw,42px);margin:.2em 0}.sub{color:var(--mut);line-height:1.65}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.stage{min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+#stim{font-size:clamp(44px,11vw,88px);font-weight:900;letter-spacing:.12em;line-height:1.2;font-family:ui-monospace,monospace}
+#stim .target{color:var(--acc2)}#fix{font-size:40px;color:var(--mut)}#feedback{height:26px;font-weight:700}
+.resp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+button{font:inherit;cursor:pointer;border-radius:12px;border:1px solid var(--line);background:#24382c;color:var(--ink);padding:12px 14px;font-weight:700}
+button:hover{filter:brightness(1.15)}.resp button{font-size:30px;padding:18px}.resp small{display:block;font-size:12px;color:var(--mut)}
+.primary{background:var(--acc);color:#0c2416;border-color:transparent}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row label{color:var(--mut);font-size:14px}
+select{background:#24382c;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}input[type=range]{accent-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+.stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.stat div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{font-size:22px;display:block}.stat span{color:var(--mut);font-size:12px}
+canvas{width:100%;height:250px;background:#101a14;border:1px solid var(--line);border-radius:12px}
+.bar{height:8px;background:#0a0f0c;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+.note{color:var(--mut);font-size:13px;line-height:1.7}code{color:var(--acc2)}
+footer{color:var(--mut);font-size:12.5px;line-height:1.7;border-top:1px solid var(--line);padding-top:14px;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>🏹 Flanker 注意力任務</h1>
+<div class="sub">Flanker Attention Task — 只判斷<b>中央箭頭</b>（金色）的方向，忽略兩側的側翼箭頭。側翼同向（&lt;&lt;&lt;&lt;&lt;）時反應快；反向（&lt;&lt;&gt;&lt;&lt;）時，側翼引發的錯誤反應傾向必須被抑制，反應變慢。本實驗室以 <b>delta plot</b>（衝突效應隨反應速度的變化）與<b>條件準確率函數 CAF</b> 分析衝突處理的時間歷程。</div>
+</header>
+
+<section class="card">
+<div class="row">
+<label>試驗數 <select id="nTrials"><option>40</option><option selected>80</option><option>160</option></select></label>
+<label>刺激型式 <select id="stimType"><option value="arrow">箭頭 &lt;&lt;&gt;&lt;&lt;</option><option value="letter">字母 SSHSS</option></select></label>
+<button class="primary" id="startBtn">▶ 開始任務</button>
+<button id="simBtn">🤖 模擬參與者</button>
+<span class="note" id="progText">鍵盤：←／F = 左，→／J = 右；或點按按鈕。</span>
+</div>
+<div class="bar" style="margin:12px 0"><i id="progBar"></i></div>
+<div class="stage"><div id="fix">＋</div><div id="stim">準備好了嗎？</div><div id="feedback"></div></div>
+<div class="resp">
+<button id="btnLeft">⬅<small>左（← / F）</small></button>
+<button id="btnRight">➡<small>右（→ / J）</small></button>
+</div>
+</section>
+
+<section class="card">
+<h2>📊 側抑制效應與時間歷程分析</h2>
+<div class="stat" id="summary"><div><b>—</b><span>完成任務或模擬後顯示</span></div></div>
+<div style="overflow-x:auto;margin-top:12px"><table id="condTable">
+<thead><tr><th>條件</th><th>n</th><th>正確率</th><th>平均 RT</th><th>中位數 RT</th><th>RT SD</th></tr></thead>
+<tbody><tr><td colspan="6" style="text-align:left;color:var(--mut)">尚無資料</td></tr></tbody></table></div>
+<div class="grid" style="margin-top:14px">
+<div><h3>Delta plot（衝突效應 × 速度分位）</h3><canvas id="deltaCanvas" width="480" height="250"></canvas>
+<p class="note">把每條件的正確 RT 依 Vincentizing 分成五分位，delta = 不一致 − 一致。斜率為正表示衝突隨反應變慢而放大（抑制來不及／持續干擾）；斜率轉負（倒 U）表示選擇性抑制在慢反應時已壓制側翼活化（Ridderinkhof, 2002）。</p></div>
+<div><h3>條件準確率函數 CAF</h3><canvas id="cafCanvas" width="480" height="250"></canvas>
+<p class="note">依 RT 分位分箱後每箱的正確率。不一致條件在最快分位的正確率驟降（fast errors），是側翼先活化錯誤反應、抑制尚未生效的標誌。</p></div>
+</div>
+<div style="overflow-x:auto"><table id="binTable"></table></div>
+</section>
+
+<section class="card">
+<h2>🧪 模擬參數探索</h2>
+<p class="note">模擬參與者以 ex-Gaussian 分布生成 RT（常態 μ, σ ＋ 指數 τ），不一致條件額外加上隨 RT 增長的干擾量；錯誤率在快速反應時最高。調整干擾強度與抑制效率，觀察 delta 斜率如何改變。</p>
+<div class="row">
+<label>基礎干擾 <input type="range" id="intRange" min="0" max="120" step="5" value="45"> <b id="intVal">45</b> ms</label>
+<label>抑制效率 <input type="range" id="inhRange" min="0" max="100" step="5" value="35"> <b id="inhVal">35</b>%</label>
+<button id="exploreBtn">以此參數模擬 400 題</button>
+</div>
+</section>
+
+<footer>
+免責聲明：本網站為非營利教育用途，僅供教學與自我探索；Flanker 結果受裝置延遲、練習與狀態影響，僅供教學參考，非診斷、非醫療或心理評估建議（不作為注意力疾患之篩檢或診斷依據）。所有資料僅在本機瀏覽器處理，不會上傳。
+</footer>
+</div>
+<script>
+"use strict";
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function gauss(rng){var u=0,v=0;while(u===0)u=rng();while(v===0)v=rng();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);}
+function mean(xs){return xs.length?xs.reduce(function(a,b){return a+b;},0)/xs.length:NaN;}
+function variance(xs){if(xs.length<2)return 0;var m=mean(xs);return xs.reduce(function(a,b){return a+(b-m)*(b-m);},0)/(xs.length-1);}
+function sd(xs){return Math.sqrt(variance(xs));}
+function quantile(sorted,q){if(!sorted.length)return NaN;var pos=(sorted.length-1)*q,lo=Math.floor(pos),hi=Math.ceil(pos);if(lo===hi)return sorted[lo];return sorted[lo]+(sorted[hi]-sorted[lo])*(pos-lo);}
+function median(xs){return quantile(xs.slice().sort(function(a,b){return a-b;}),0.5);}
+function clamp(x,a,b){return Math.min(b,Math.max(a,x));}
+function exGaussian(rng,mu,sigma,tau){return mu+sigma*gauss(rng)+(-tau*Math.log(1-rng()));}
+function linregress(xs,ys){
+  var n=xs.length,mx=mean(xs),my=mean(ys),sxy=0,sxx=0,syy=0,i;
+  for(i=0;i<n;i++){sxy+=(xs[i]-mx)*(ys[i]-my);sxx+=(xs[i]-mx)*(xs[i]-mx);syy+=(ys[i]-my)*(ys[i]-my);}
+  var slope=sxx?sxy/sxx:NaN;
+  return {slope:slope,intercept:my-slope*mx,r:(sxx&&syy)?sxy/Math.sqrt(sxx*syy):NaN};
+}
+
+/* ---------- stimuli ---------- */
+function makeStimulus(condition,direction,type){
+  /* direction: "left"|"right"; condition: congruent|incongruent|neutral */
+  var flankDir=condition==="congruent"?direction:(condition==="incongruent"?(direction==="left"?"right":"left"):"neutral");
+  var sym=function(d){return type==="letter"?(d==="left"?"S":d==="right"?"H":"–"):(d==="left"?"<":d==="right"?">":"–");};
+  var target=sym(direction),flank=sym(flankDir);
+  return {condition:condition,direction:direction,flankerDirection:flankDir,type:type||"arrow",
+          display:flank+flank+target+flank+flank,targetChar:target,flankChar:flank,
+          correctAnswer:direction};
+}
+function makeBlock(n,seed,type){
+  var rng=mulberry32(seed==null?1357:seed),conds=[],i;
+  /* 40% congruent, 40% incongruent, 20% neutral */
+  for(i=0;i<n;i++)conds.push(i<n*0.4?"congruent":(i<n*0.8?"incongruent":"neutral"));
+  for(i=conds.length-1;i>0;i--){var j=Math.floor(rng()*(i+1)),t=conds[i];conds[i]=conds[j];conds[j]=t;}
+  return conds.map(function(c){return makeStimulus(c,rng()<0.5?"left":"right",type);});
+}
+
+/* ---------- analysis ---------- */
+function conditionStats(trials,condition){
+  var ts=trials.filter(function(t){return t.condition===condition;});
+  var corr=ts.filter(function(t){return t.correct;}),rts=corr.map(function(t){return t.rt;});
+  return {condition:condition,n:ts.length,pc:ts.length?corr.length/ts.length:NaN,
+          meanRt:mean(rts),medianRt:median(rts),sdRt:sd(rts),rts:rts};
+}
+/* Vincentize: sort values, split into k equal bins, return bin means */
+function vincentBins(values,k){
+  var sorted=values.slice().sort(function(a,b){return a-b;}),bins=[],n=sorted.length;
+  for(var b=0;b<k;b++){
+    var lo=Math.floor(b*n/k),hi=Math.floor((b+1)*n/k);
+    bins.push(hi>lo?mean(sorted.slice(lo,hi)):NaN);
+  }
+  return bins;
+}
+function deltaPlot(trials,k){
+  k=k||5;
+  var cong=conditionStats(trials,"congruent"),incong=conditionStats(trials,"incongruent");
+  var cb=vincentBins(cong.rts,k),ib=vincentBins(incong.rts,k);
+  var points=cb.map(function(c,i){return {bin:i+1,congMean:c,incongMean:ib[i],
+    x:(c+ib[i])/2,delta:ib[i]-c};});
+  var reg=linregress(points.map(function(p){return p.x;}),points.map(function(p){return p.delta;}));
+  return {points:points,slope:reg.slope,intercept:reg.intercept,r:reg.r};
+}
+/* CAF: bin ALL trials of a condition by RT, accuracy per bin */
+function conditionalAccuracy(trials,condition,k){
+  k=k||5;
+  var ts=trials.filter(function(t){return t.condition===condition;})
+               .slice().sort(function(a,b){return a.rt-b.rt;});
+  var bins=[],n=ts.length;
+  for(var b=0;b<k;b++){
+    var lo=Math.floor(b*n/k),hi=Math.floor((b+1)*n/k),slice=ts.slice(lo,hi);
+    bins.push({bin:b+1,n:slice.length,meanRt:slice.length?mean(slice.map(function(t){return t.rt;})):NaN,
+      accuracy:slice.length?slice.filter(function(t){return t.correct;}).length/slice.length:NaN});
+  }
+  return bins;
+}
+function analyze(trials){
+  var cong=conditionStats(trials,"congruent"),incong=conditionStats(trials,"incongruent"),
+      neutral=conditionStats(trials,"neutral");
+  var delta=deltaPlot(trials,5);
+  return {congruent:cong,incongruent:incong,neutral:neutral,
+    flankerEffect:incong.meanRt-cong.meanRt,
+    interference:incong.meanRt-neutral.meanRt,
+    facilitation:neutral.meanRt-cong.meanRt,
+    accuracyCost:(cong.pc-incong.pc)*100,
+    delta:delta,
+    cafCong:conditionalAccuracy(trials,"congruent",5),
+    cafIncong:conditionalAccuracy(trials,"incongruent",5)};
+}
+
+/* ---------- simulated participant ---------- */
+function simulateParticipant(n,seed,params){
+  params=params||{};
+  var interference=params.interference==null?45:params.interference;      /* ms */
+  var inhibition=params.inhibition==null?0.35:params.inhibition;          /* 0..1 */
+  var baseMu=params.baseMu==null?380:params.baseMu;
+  var rng=mulberry32(seed==null?2468:seed);
+  var block=makeBlock(n,(seed==null?2468:seed)+7,"arrow");
+  return block.map(function(stim){
+    var rt=exGaussian(rng,baseMu,42,75);
+    var errP=0.015;
+    if(stim.condition==="incongruent"){
+      /* interference grows with RT, then selective inhibition (scaled by
+         inhibition efficiency) suppresses it on slow trials -> delta slope */
+      var slowFactor=clamp((rt-baseMu)/260,0,1.4);
+      rt+=interference*(0.55+0.75*slowFactor)*(1-inhibition*slowFactor*0.85);
+      errP=0.02+0.16*Math.exp(-Math.max(0,rt-330)/90); /* fast errors */
+    }else if(stim.condition==="neutral"){rt+=10;errP=0.02;}
+    rt=Math.max(180,rt);
+    var correct=rng()>=errP;
+    if(!correct)rt=Math.max(180,rt-55-rng()*60); /* errors are fast */
+    return Object.assign({},stim,{rt:rt,correct:correct,
+      response:correct?stim.correctAnswer:(stim.correctAnswer==="left"?"right":"left")});
+  });
+}
+
+/* ---------- UI ---------- */
+var state={trials:[],idx:0,results:[],onset:0,running:false,awaiting:false};
+function $(id){return document.getElementById(id);}
+function beep(ok){try{var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;var ctx=beep.ctx||(beep.ctx=new AC());var o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=ok?880:220;g.gain.value=0.04;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+0.08);}catch(e){}}
+function ctx2d(id){try{var c=$(id);if(!c||!c.getContext)return null;return c.getContext("2d");}catch(e){return null;}}
+function fmt(x,d){return isFinite(x)?x.toFixed(d==null?0:d):"—";}
+function linePlot(id,series,xLabel,yLabel){
+  var g=ctx2d(id);if(!g)return;var W=g.canvas.width,H=g.canvas.height;g.clearRect(0,0,W,H);
+  var xs=[],ys=[];series.forEach(function(s){s.points.forEach(function(p){if(isFinite(p.x)&&isFinite(p.y)){xs.push(p.x);ys.push(p.y);}});});
+  if(!xs.length){g.fillStyle="#9db8a6";g.fillText("尚無資料",16,24);return;}
+  var xlo=Math.min.apply(null,xs),xhi=Math.max.apply(null,xs),ylo=Math.min.apply(null,ys),yhi=Math.max.apply(null,ys);
+  var xpad=(xhi-xlo)*0.12||10,ypad=(yhi-ylo)*0.18||0.1;xlo-=xpad;xhi+=xpad;ylo-=ypad;yhi+=ypad;
+  function X(v){return 48+(v-xlo)/(xhi-xlo)*(W-72);}function Y(v){return H-36-(v-ylo)/(yhi-ylo)*(H-66);}
+  g.strokeStyle="#2c4436";g.beginPath();g.moveTo(48,14);g.lineTo(48,H-36);g.lineTo(W-20,H-36);g.stroke();
+  if(ylo<0&&yhi>0){g.strokeStyle="#456";g.setLineDash([4,4]);g.beginPath();g.moveTo(48,Y(0));g.lineTo(W-20,Y(0));g.stroke();g.setLineDash([]);}
+  series.forEach(function(s,si){
+    g.strokeStyle=s.color;g.fillStyle=s.color;g.lineWidth=2;g.beginPath();var started=false;
+    s.points.forEach(function(p){if(!isFinite(p.x)||!isFinite(p.y))return;if(!started){g.moveTo(X(p.x),Y(p.y));started=true;}else g.lineTo(X(p.x),Y(p.y));});
+    g.stroke();g.lineWidth=1;
+    s.points.forEach(function(p){if(isFinite(p.x)&&isFinite(p.y)){g.beginPath();g.arc(X(p.x),Y(p.y),3.5,0,7);g.fill();}});
+    g.fillText(s.label,54+si*150,18);
+  });
+  g.fillStyle="#9db8a6";
+  g.fillText(xLabel,W/2-40,H-10);g.fillText(yLabel,6,20);
+  g.fillText(fmt(xlo),44,H-22);g.fillText(fmt(xhi),W-52,H-22);
+  g.fillText(fmt(yhi,yhi<2?2:0),6,Y(yhi)+4);g.fillText(fmt(ylo,ylo<2&&ylo>-2?2:0),6,Y(ylo)+4);
+}
+function renderResults(trials){
+  var res=analyze(trials);
+  $("summary").innerHTML=
+    "<div><b>"+fmt(res.flankerEffect)+" ms</b><span>Flanker 效應（不一致 − 一致）</span></div>"+
+    "<div><b>"+fmt(res.interference)+" ms</b><span>干擾（不一致 − 中性）</span></div>"+
+    "<div><b>"+fmt(res.facilitation)+" ms</b><span>促發（中性 − 一致）</span></div>"+
+    "<div><b>"+fmt(res.delta.slope,3)+"</b><span>Delta 斜率（ms/ms）</span></div>"+
+    "<div><b>"+fmt(res.accuracyCost,1)+" %</b><span>正確率代價</span></div>";
+  function row(name,s){return "<tr><td>"+name+"</td><td>"+s.n+"</td><td>"+fmt(s.pc*100,1)+"%</td><td>"+fmt(s.meanRt)+"</td><td>"+fmt(s.medianRt)+"</td><td>"+fmt(s.sdRt)+"</td></tr>";}
+  $("condTable").querySelector("tbody").innerHTML=
+    row("一致 congruent",res.congruent)+row("中性 neutral",res.neutral)+row("不一致 incongruent",res.incongruent);
+  linePlot("deltaCanvas",[{label:"delta",color:"#ffd166",
+    points:res.delta.points.map(function(p){return {x:p.x,y:p.delta};})}],"平均 RT (ms)","delta (ms)");
+  linePlot("cafCanvas",[
+    {label:"一致",color:"#7ee2a8",points:res.cafCong.map(function(b){return {x:b.meanRt,y:b.accuracy};})},
+    {label:"不一致",color:"#f87171",points:res.cafIncong.map(function(b){return {x:b.meanRt,y:b.accuracy};})}
+  ],"RT 分位平均 (ms)","正確率");
+  $("binTable").innerHTML="<thead><tr><th>RT 分位</th>"+res.delta.points.map(function(p){return "<th>Q"+p.bin+"</th>";}).join("")+"</tr></thead><tbody>"+
+    "<tr><td>一致 RT</td>"+res.delta.points.map(function(p){return "<td>"+fmt(p.congMean)+"</td>";}).join("")+"</tr>"+
+    "<tr><td>不一致 RT</td>"+res.delta.points.map(function(p){return "<td>"+fmt(p.incongMean)+"</td>";}).join("")+"</tr>"+
+    "<tr><td>delta</td>"+res.delta.points.map(function(p){return "<td>"+fmt(p.delta)+"</td>";}).join("")+"</tr>"+
+    "<tr><td>不一致 CAF</td>"+res.cafIncong.map(function(b){return "<td>"+fmt(b.accuracy*100,0)+"%</td>";}).join("")+"</tr></tbody>";
+  return res;
+}
+function stimHTML(t){
+  var esc=function(s){return s.replace(/</g,"&lt;").replace(/>/g,"&gt;");};
+  return esc(t.flankChar+t.flankChar)+'<span class="target">'+esc(t.targetChar)+'</span>'+esc(t.flankChar+t.flankChar);
+}
+function nextTrial(){
+  if(state.idx>=state.trials.length){finish();return;}
+  var t=state.trials[state.idx];
+  $("fix").textContent="＋";$("stim").textContent="";$("feedback").textContent="";
+  $("progText").textContent="第 "+(state.idx+1)+" / "+state.trials.length+" 題 — 中央箭頭方向？";
+  $("progBar").style.width=(100*state.idx/state.trials.length)+"%";
+  setTimeout(function(){
+    $("fix").textContent="";$("stim").innerHTML=stimHTML(t);
+    state.onset=performance.now();state.awaiting=true;
+  },420);
+}
+function respond(dir){
+  if(!state.running||!state.awaiting)return;state.awaiting=false;
+  var t=state.trials[state.idx],rt=performance.now()-state.onset;
+  var correct=dir===t.correctAnswer;
+  state.results.push(Object.assign({},t,{rt:rt,correct:correct,response:dir}));
+  var fb=$("feedback");fb.textContent=correct?"✓ "+Math.round(rt)+" ms":"✗";
+  fb.style.color=correct?"var(--acc)":"var(--bad)";beep(correct);
+  state.idx++;setTimeout(nextTrial,380);
+}
+function finish(){
+  state.running=false;$("progBar").style.width="100%";
+  $("stim").textContent="完成！";$("fix").textContent="";
+  $("progText").textContent="任務完成，共 "+state.results.length+" 題。";
+  renderResults(state.results);
+}
+function runSim(n,params){
+  var trials=simulateParticipant(n,Date.now()%100000,params);
+  state.results=trials;$("progBar").style.width="100%";
+  $("progText").textContent="已生成模擬參與者資料（"+n+" 題）。";
+  renderResults(trials);
+}
+function init(){
+  $("startBtn").addEventListener("click",function(){
+    state.trials=makeBlock(parseInt($("nTrials").value,10),Date.now()%100000,$("stimType").value);
+    state.idx=0;state.results=[];state.running=true;nextTrial();
+  });
+  $("simBtn").addEventListener("click",function(){runSim(300,{});});
+  $("exploreBtn").addEventListener("click",function(){
+    runSim(400,{interference:parseFloat($("intRange").value),inhibition:parseFloat($("inhRange").value)/100});
+  });
+  $("intRange").addEventListener("input",function(){$("intVal").textContent=this.value;});
+  $("inhRange").addEventListener("input",function(){$("inhVal").textContent=this.value;});
+  $("btnLeft").addEventListener("click",function(){respond("left");});
+  $("btnRight").addEventListener("click",function(){respond("right");});
+  document.addEventListener("keydown",function(e){
+    if(e.key==="ArrowLeft"||e.key.toLowerCase()==="f")respond("left");
+    else if(e.key==="ArrowRight"||e.key.toLowerCase()==="j")respond("right");
+  });
+}
+if(document.getElementById("startBtn"))init();else document.addEventListener("DOMContentLoaded",init);
+
+window.__app={makeStimulus:makeStimulus,makeBlock:makeBlock,conditionStats:conditionStats,
+  vincentBins:vincentBins,deltaPlot:deltaPlot,conditionalAccuracy:conditionalAccuracy,
+  analyze:analyze,simulateParticipant:simulateParticipant,linregress:linregress,
+  quantile:quantile,mean:mean,sd:sd,median:median,exGaussian:exGaussian,
+  renderResults:renderResults,state:state};
+</script>
+</body>
+</html>
